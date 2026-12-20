@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Scoutingroutehulp (testversie)</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="nl_NL" />
+    <meta property="og:site_name" content="Scoutingroutehulp" />
+    <meta property="og:title" content="Scoutingroutehulp (testversie)" />
+    <meta property="og:description" content="Teken je hike, loop hem na en maak er routetechnieken van." />
+    <meta property="og:image" content="https://scoutingprojecten.github.io/scoutingroutehulp-viewer/img/link-voorbeeld.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Getekende kaart met een wandelroute langs kruispunten en posten" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="description" content="Teken je hike, loop hem na en maak er routetechnieken van." />
+    <meta http-equiv="Cache-Control" content="max-age=3600">
+    <!-- ADR-065: proefversie, niet in zoekmachines. -->
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180x180.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
+    <link rel="manifest" href="./assets/site-CAcCIAEn.webmanifest">
+    <style>
+        body.init-loading > div {
+            display: none;
+        }
+
+        body.init-loading > div#mainLoadingIndicator {
+            display: block;
+            background-color: #aad3df;
+        }
+
+        body.init-loading > div#mainLoadingIndicator .lds-dual-ring {
+            color: #eaf5dd;
+        }
+    </style>
+  <script async type="module" crossorigin src="./assets/main-DE0SN7Fg.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/main-NJg0jJoH.css">
+</head>
+<body class="init-loading">
+    <!-- First make sure that no margin-top is pushing our body down -->
+    <div style="width: 0; height: 0;">&nbsp;</div>
+
+    <div id="coordinatePanelWrapper">
+        <coordinate-panel
+                v-bind:user-interface="userInterfaceRetriever()"
+                v-bind:ol-convertible-coordinate-system="olConvertibleCoordinateSystemRetriever()"
+                ref="coordinatePanel"
+        ></coordinate-panel>
+        <sketch-route-panel
+                v-bind:user-interface="userInterfaceRetriever()"
+        ></sketch-route-panel>
+    </div>
+
+    <div id="mapContainer">
+        <div id="map-canvas"></div>
+
+    </div>
+
+
+
+    <div class="control-panes">
+        <div class="control-pane control-pane-general-tools">
+            <div id="generalTools" class="control-pane-content">
+                <div class="btn-toolbar justify-content-around" role="toolbar">
+                    <div id="modeBarWrapper" class="me-1">
+                        <mode-bar v-bind:user-interface="userInterfaceRetriever()"></mode-bar>
+                    </div>
+
+                    <div id="cutoutTemplatesWrapper">
+                        <!-- ADR-065: de oude sjabloonknoppen staan niet meer in beeld. -->
+                        <cutout-templates class="d-none"
+                                v-bind:user-interface="userInterfaceRetriever()"
+                                v-bind:new-cutout-template="newCutoutTemplate"
+                                ref="cutoutTemplates"
+                        ></cutout-templates>
+
+                        <div v-if="locked">
+                            <button type="button" class="btn btn-sm btn-success" v-on:click="unlock" title="Ontgrendelen">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-unlock" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M11 1a2 2 0 0 0-2 2v4a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5V3a3 3 0 0 1 6 0v4a.5.5 0 0 1-1 0V3a2 2 0 0 0-2-2zM3 8a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H3z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="actionHistoryButtons">
+                        <div class="btn-group me-1" v-if="!userInterfaceOptions.locked" v-on:dblclick="$event.preventDefault()">
+                            <button type="button" class="btn btn-sm btn-outline-primary" v-on:click="undo" v-bind:disabled="!actionHistoryRP.canUndo" title="Ongedaan maken">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-arrow-counterclockwise" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z"/>
+                                    <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z"/>
+                                </svg>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" v-on:click="redo" v-bind:disabled="!actionHistoryRP.canRedo" title="Opnieuw">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-arrow-clockwise" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+                                    <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="saveMenuWrapper" class="me-1">
+                        <save-menu v-bind:user-interface="userInterfaceRetriever()"></save-menu>
+                    </div>
+
+                    <!-- ADR-065: verborgen knoppen. Het menu "Opslaan en exporteren", de kaartknop en Ctrl+F klikken ze aan. -->
+                    <div class="d-none" aria-hidden="true">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="searchButton" title="Zoeken">
+                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-search" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+                            </svg>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Downloaden">
+                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-download" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                            </svg>
+                        </button>
+                        <div class="dropdown-menu">
+                            <div class="dropdown-item cursor-pointer" id="printAllButton">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-printer" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M11 2H5a1 1 0 0 0-1 1v2H3V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h-1V3a1 1 0 0 0-1-1zm3 4H2a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1v1H2a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1v-1h1a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/>
+                                    <path fill-rule="evenodd" d="M11 9H5a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1zM5 8a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H5z"/>
+                                    <path d="M3 7.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0z"/>
+                                </svg>
+                                Download alle kaartuitsnedes
+                            </div>
+                            <div class="dropdown-item cursor-pointer" id="download_routes_locations_button">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-download" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                                </svg>
+                                Download routes en punten...
+                            </div>
+                            <div class="dropdown-item cursor-pointer" id="upload_gpx_button">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-upload" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/>
+                                    <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708z"/>
+                                </svg>
+                                Upload GPX
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="fieldModeWrapper">
+                        <field-panel v-bind:user-interface="userInterfaceRetriever()"></field-panel>
+                    </div>
+
+                    <div id="bookmarksWrapper">
+                        <bookmarks v-bind:bookmarks="bookmarksRetriever()" v-bind:autobackups="autoBackupsRetriever()"></bookmarks>
+                    </div>
+
+                    <!-- ADR-065: het oude tandwielmenu is weg. Deze knop opent het instellingenvenster vanuit de app. -->
+                    <button type="button" class="d-none" id="generalSettingsButton" aria-hidden="true" tabindex="-1"></button>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-pane control-pane-object-list" id="objectListPane">
+            <div id="objectListMinimized" class="control-pane-content">
+                <button class="btn btn-sm btn-control" id="objectListMaximizer" aria-label="Stappen tonen" title="Stappen tonen">
+                    <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-box-arrow-down-right" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                        <path fill-rule="evenodd" d="M8.636 12.5a.5.5 0 0 1-.5.5H1.5A1.5 1.5 0 0 1 0 11.5v-10A1.5 1.5 0 0 1 1.5 0h10A1.5 1.5 0 0 1 13 1.5v6.636a.5.5 0 0 1-1 0V1.5a.5.5 0 0 0-.5-.5h-10a.5.5 0 0 0-.5.5v10a.5.5 0 0 0 .5.5h6.636a.5.5 0 0 1 .5.5z"/>
+                        <path fill-rule="evenodd" d="M16 15.5a.5.5 0 0 1-.5.5h-5a.5.5 0 0 1 0-1h3.793L6.146 6.854a.5.5 0 1 1 .708-.708L15 14.293V10.5a.5.5 0 0 1 1 0v5z"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="objectList" class="control-pane-content">
+                <div id="objectListMinimizer" role="button" tabindex="0" aria-label="Paneel inklappen" title="Paneel inklappen">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-chevron-compact-up" viewBox="0 0 16 16">
+                        <path fill-rule="evenodd" d="M7.776 5.553a.5.5 0 0 1 .448 0l6 3a.5.5 0 1 1-.448.894L8 6.56 2.224 9.447a.5.5 0 1 1-.448-.894l6-3z"/>
+                    </svg>
+                </div>
+
+                <ul v-bind:class="'nav nav-tabs mb-1' + (isInitialized() ? '' : ' d-none')" id="objectListTabs" role="tablist">
+                    <li class="nav-item pk-tab-cutout">
+                        <a class="nav-link small text-muted py-1 px-2 active" id="cutout-tab" data-bs-toggle="tab" href="#cutout-panel" role="tab" aria-controls="cutout" aria-selected="true" data-object-type="cutout">Kaarten</a>
+                    </li>
+                    <li class="nav-item pk-tab-route">
+                        <a class="nav-link small text-muted py-1 px-2" id="route-tab" data-bs-toggle="tab" href="#route-panel" role="tab" aria-controls="route" aria-selected="false" data-object-type="route">Routes</a>
+                    </li>
+                    <li class="nav-item pk-tab-routech" v-show="hasRouTech">
+                        <a class="nav-link small text-muted py-1 px-2" id="route-intermediates-tab" data-bs-toggle="tab" href="#route-intermediates-panel" role="tab" aria-controls="route-intermediates" aria-selected="false" data-object-type="route-intermediates">Techniek</a>
+                    </li>
+
+                    <li class="flex-fill" v-if="!locked"></li>
+                    <li class="align-content-end" v-if="!locked">
+                        <button v-if="sortingCurrent" class="btn btn-control py-0 border-0 text-success" title="Klaar met sorteren" v-on:click="setSorting(false)">
+                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-check-square" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M14 1a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2z"/>
+                                <path d="M10.97 4.97a.75.75 0 0 1 1.071 1.05l-3.992 4.99a.75.75 0 0 1-1.08.02L4.324 8.384a.75.75 0 1 1 1.06-1.06l2.094 2.093 3.473-4.425z"/>
+                            </svg>
+                        </button>
+                        <div v-if="sortingCurrent === false" class="dropdown-menu dropdown-menu-end">
+                            <button class="dropdown-item" type="button" v-on:click="setSorting(true)">
+                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-arrow-down-up" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                    <path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5m-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5"/>
+                                </svg>
+                                Sorteren
+                            </button>
+                        </div>
+                        <button v-if="sortingCurrent === false" :class="'btn btn-sm py-0 btn-control border-0' + (isMobile ? ' px-1' : '')" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-haspopup="true" aria-expanded="false" title="Meer...">
+                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-three-dots-vertical" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" d="M9.5 13a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>
+                            </svg>
+                            <span class="visually-hidden">Toggle Dropdown</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div v-bind:class="isInitialized() ? 'tab-content' : ''" id="objectListTabContent">
+                    <div class="tab-pane show active" id="cutout-panel" role="tabpanel" aria-labelledby="cutout-tab">
+                        <!-- U25 (ADR-039): in Technieken geen tabs; terug naar het techniekpaneel. -->
+                        <div class="pk-only-tech mb-2">
+                            <button type="button" class="btn btn-sm btn-link p-0" onclick="document.getElementById('route-intermediates-tab').click()">&larr; Terug naar de techniek</button>
+                            <div class="small text-muted mt-1">Kaarten om te printen. Met het printer-icoon maak je de PDF.</div>
+                        </div>
+                        <div
+                                v-for="cutoutRP in cutoutsProps"
+                                v-bind:class="'cutout mb-2' + (cutoutRP.visibleOnMap ? '' : ' cutout-hidden')"
+                                v-bind:style="{ borderTop: '2px solid', borderColor: cutoutRP.color }"
+                                v-bind:id="'cutout_' + cutoutRP.id"
+                                v-on:mouseenter="mouseover(cutoutRP)"
+                                v-on:mouseleave="mouseout(cutoutRP)"
+                                :key="cutoutRP.id"
+                                v-bind:data-id="cutoutRP.id"
+                        >
+                            <div class="d-flex">
+                                <div style="width: 12px;">
+                                    <div v-bind:style="{ border: '6px solid', borderColor: cutoutRP.color + ' transparent transparent ' + cutoutRP.color }"></div>
+                                </div>
+                                <div v-if="sorting.cutout && isMobile" class="sort-handle px-1 text-muted">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="currentColor" class="bi bi-grip-vertical" viewBox="0 0 16 16">
+                                        <path d="M7 2a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M7 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M7 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m-3 3a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m-3 3a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/>
+                                    </svg>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <div
+                                        v-bind:class="'text-md text-black objectName' + (cutoutRP.quickEditingName ? ' d-none' : '')"
+                                        v-on:click="editObjectName($event, cutoutRP, false)"
+                                        v-on:dblclick="editObjectName($event, cutoutRP, true)"
+                                    >{{ cutoutRP.name || '&nbsp;' }}</div>
+                                    <div class="editableObjectNameWrapper">
+                                        <input
+                                            type="text"
+                                            v-bind:class="'text-md text-black editableObjectName' + (cutoutRP.quickEditingName ? '' : ' d-none')"
+                                            v-on:blur="saveObjectName($event, cutoutRP)"
+                                            v-on:keydown="inputObjectName($event, cutoutRP)"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="lds-dual-ring lds-dual-ring-hidden" v-bind:id="'cutout_' + cutoutRP.id + '_loading'">
+                                        <div><div v-bind:id="'cutout_' + cutoutRP.id + '_loading_progress'"></div></div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="btn-group object-list-main-buttons dropdown position-static" v-show="!sorting.cutout">
+                                        <button class="btn btn-sm btn-control border-top-0" style="border-top-left-radius: 0;" v-on:click="toggleHidden(cutoutRP)" v-if="locked || !prioritizeMoveCutoutHere" title="Toon/verberg">
+                                            <svg v-if="cutoutRP.visibleOnMap" width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-eye" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
+                                                <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
+                                            </svg>
+                                            <svg v-if="!cutoutRP.visibleOnMap" width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-eye-slash" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/>
+                                                <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299l.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/>
+                                                <path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884l-12-12 .708-.708 12 12-.708.708z"/>
+                                            </svg>
+                                        </button>
+                                        <button class="btn btn-sm btn-control border-top-0" style="border-top-left-radius: 0;" v-on:click="moveCutoutToCenter(cutoutRP)" v-if="!locked && prioritizeMoveCutoutHere" title="Plaats hier">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-box-arrow-in-down-left" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path fill-rule="evenodd" d="M9.636 2.5a.5.5 0 0 0-.5-.5H2.5A1.5 1.5 0 0 0 1 3.5v10A1.5 1.5 0 0 0 2.5 15h10a1.5 1.5 0 0 0 1.5-1.5V6.864a.5.5 0 0 0-1 0V13.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"/>
+                                                <path fill-rule="evenodd" d="M5 10.5a.5.5 0 0 0 .5.5h5a.5.5 0 0 0 0-1H6.707l8.147-8.146a.5.5 0 0 0-.708-.708L6 9.293V5.5a.5.5 0 0 0-1 0v5z"/>
+                                            </svg>
+                                        </button>
+                                        <button class="btn btn-sm btn-control border-top-0" v-bind:id="'cutout_' + cutoutRP.id + '_settings'" title="Instellingen" v-show="!locked">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-sliders" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path fill-rule="evenodd" d="M11.5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.05 3a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0V3h9.05zM4.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM2.05 8a2.5 2.5 0 0 1 4.9 0H16v1H6.95a2.5 2.5 0 0 1-4.9 0H0V8h2.05zm9.45 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-2.45 1a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0v-1h9.05z"/>
+                                            </svg>
+                                        </button>
+                                        <button class="btn btn-sm btn-control border-top-0" v-on:click="print(cutoutRP)" title="Download">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-printer" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M11 2H5a1 1 0 0 0-1 1v2H3V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h-1V3a1 1 0 0 0-1-1zm3 4H2a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1v1H2a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1v-1h1a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/>
+                                                <path fill-rule="evenodd" d="M11 9H5a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1zM5 8a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H5z"/>
+                                                <path d="M3 7.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0z"/>
+                                            </svg>
+                                        </button>
+                                        <div class="dropdown-menu">
+                                            <button class="dropdown-item" type="button" v-on:click="toggleHidden(cutoutRP)" v-if="!locked && prioritizeMoveCutoutHere">
+                                                <svg v-if="cutoutRP.visibleOnMap" width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-eye" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
+                                                    <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
+                                                </svg>
+                                                <span v-if="cutoutRP.visibleOnMap"> Verberg</span>
+                                                <svg v-if="!cutoutRP.visibleOnMap" width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-eye-slash" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/>
+                                                    <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299l.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/>
+                                                    <path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884l-12-12 .708-.708 12 12-.708.708z"/>
+                                                </svg>
+                                                <span v-if="!cutoutRP.visibleOnMap"> Toon</span>
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="moveMapToCutout(cutoutRP)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-cursor" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M14.082 2.182a.5.5 0 0 1 .103.557L8.528 15.467a.5.5 0 0 1-.917-.007L5.57 10.694.803 8.652a.5.5 0 0 1-.006-.916l12.728-5.657a.5.5 0 0 1 .556.103zM2.25 8.184l3.897 1.67a.5.5 0 0 1 .262.263l1.67 3.897L12.743 3.52 2.25 8.184z"/>
+                                                </svg>
+                                                Ga naar
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="moveCutoutToCenter(cutoutRP)" v-if="!locked && !prioritizeMoveCutoutHere">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-box-arrow-in-down-left" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M9.636 2.5a.5.5 0 0 0-.5-.5H2.5A1.5 1.5 0 0 0 1 3.5v10A1.5 1.5 0 0 0 2.5 15h10a1.5 1.5 0 0 0 1.5-1.5V6.864a.5.5 0 0 0-1 0V13.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"/>
+                                                    <path fill-rule="evenodd" d="M5 10.5a.5.5 0 0 0 .5.5h5a.5.5 0 0 0 0-1H6.707l8.147-8.146a.5.5 0 0 0-.708-.708L6 9.293V5.5a.5.5 0 0 0-1 0v5z"/>
+                                                </svg>
+                                                Plaats hier
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="duplicateCutout(cutoutRP)" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-files" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M4 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H4z"/>
+                                                    <path d="M6 0h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2v-1a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1H4a2 2 0 0 1 2-2z"/>
+                                                </svg>
+                                                Dupliceer
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="makeCutoutTemplate(cutoutRP)" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-file-earmark-play" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M6 6.883v4.234a.5.5 0 0 0 .757.429l3.528-2.117a.5.5 0 0 0 0-.858L6.757 6.454a.5.5 0 0 0-.757.43z"/>
+                                                    <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
+                                                </svg>
+                                                Maak sjabloon
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="shareCutout(cutoutRP)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-share-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5z"/>
+                                                </svg>
+                                                Deel
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="downloadLegend(cutoutRP)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-card-list" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M14.5 3h-13a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5zm-13-1A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h13a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 2h-13z"/>
+                                                    <path fill-rule="evenodd" d="M5 8a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7A.5.5 0 0 1 5 8zm0-2.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm0 5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5z"/>
+                                                    <circle cx="3.5" cy="5.5" r=".5"/>
+                                                    <circle cx="3.5" cy="8" r=".5"/>
+                                                    <circle cx="3.5" cy="10.5" r=".5"/>
+                                                </svg>
+                                                Legenda
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="deleteCutout(cutoutRP)" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-trash-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1H2.5zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zM8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5zm3 .5a.5.5 0 0 0-1 0v7a.5.5 0 0 0 1 0v-7z"/>
+                                                </svg>
+                                                Verwijder
+                                            </button>
+                                        </div>
+                                        <button class="btn btn-sm btn-control border-top-0" style="border-top-right-radius: 0;" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-haspopup="true" aria-expanded="false" title="Meer...">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-three-dots-vertical" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path fill-rule="evenodd" d="M9.5 13a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>
+                                            </svg>
+                                            <span class="visually-hidden">Toggle Dropdown</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <cutout-settings-modal
+                                    v-bind:listen-id="'cutout_' + cutoutRP.id + '_settings'"
+                                    v-bind:cutout="findCutout(cutoutRP)"
+                            ></cutout-settings-modal>
+                        </div>
+
+                        <div v-if="isInitialized() && cutoutsProps.length === 0" class="mt-1 fst-italic text-muted small text-center">
+                            Je hebt nog geen kaartuitsnedes
+                        </div>
+                    </div>
+
+                    <div class="tab-pane" id="route-panel" role="tabpanel" aria-labelledby="route-tab">
+                        <div class="pk-only-plan mb-2">
+                            <button type="button" class="btn btn-sm btn-link p-0" onclick="document.getElementById('route-intermediates-tab').click()">&larr; Terug naar de stappen</button>
+                        </div>
+                        <div
+                                v-for="routeRP in routesProps"
+                                v-bind:class="'cutout mb-2' + (routeRP.visibleOnMap ? '' : ' cutout-hidden')"
+                                v-bind:style="{ borderTop: '2px solid', borderColor: routeRP.color }"
+                                v-bind:id="'route_' + routeRP.id"
+                                v-on:mouseenter="mouseoverRoute(routeRP)"
+                                v-on:mouseleave="mouseoutRoute(routeRP)"
+                                :key="routeRP.id"
+                                v-bind:data-id="routeRP.id"
+                        >
+                            <div class="d-flex">
+                                <div style="width: 12px; position: relative;">
+                                    <div v-bind:style="{ border: '6px solid', borderColor: routeRP.color + ' transparent transparent ' + routeRP.color }"></div>
+                                    <div
+                                        v-if="routeRP.hasFocus"
+                                        v-bind:style="{position: 'absolute', left: 0, top: 0, height: '100%', width: '2px', backgroundColor: routeRP.color}"
+                                    ></div>
+                                </div>
+                                <div v-if="sorting.route && isMobile" class="sort-handle px-1 text-muted">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="currentColor" class="bi bi-grip-vertical" viewBox="0 0 16 16">
+                                        <path d="M7 2a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M7 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M7 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m-3 3a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m-3 3a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/>
+                                    </svg>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <div
+                                        v-bind:class="'text-md text-black objectName' + (routeRP.quickEditingName ? ' d-none' : '')"
+                                        v-on:click="editObjectName($event, routeRP, false)"
+                                        v-on:dblclick="editObjectName($event, routeRP, true)"
+                                    >{{ routeRP.name || '&nbsp;' }}</div>
+                                    <div class="editableObjectNameWrapper">
+                                        <input
+                                            type="text"
+                                            v-bind:class="'text-md text-black editableObjectName' + (routeRP.quickEditingName ? '' : ' d-none')"
+                                            v-on:blur="saveObjectName($event, routeRP)"
+                                            v-on:keydown="inputObjectName($event, routeRP)"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <div
+                                            class="text-end text-muted px-1"
+                                    >
+                                        <div v-bind:class="(routeRP.formattedArea !== null || routeRP.formattedBearing !== null ? 'size60' : 'size70 pt-1')">{{ routeRP.formattedLength }}</div>
+                                        <div class="size60" v-if="routeRP.formattedArea !== null">{{ routeRP.formattedArea }}</div>
+                                        <div class="size60" v-if="routeRP.formattedBearing !== null">{{ routeRP.formattedBearing }} ({{ routeRP.formattedCardinalDirection }})</div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="btn-group object-list-main-buttons dropdown position-static" v-show="!sorting.route">
+                                        <button class="btn btn-sm btn-control border-top-0" style="border-top-left-radius: 0;" v-on:click="toggleRouteVisibility(routeRP)" title="Toon/verberg">
+                                            <svg v-if="routeRP.visibleOnMap" width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-eye" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
+                                                <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
+                                            </svg>
+                                            <svg v-if="!routeRP.visibleOnMap" width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-eye-slash" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/>
+                                                <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299l.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/>
+                                                <path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884l-12-12 .708-.708 12 12-.708.708z"/>
+                                            </svg>
+                                        </button>
+                                        <button class="btn btn-sm btn-control border-top-0" v-bind:id="'route_' + routeRP.id + '_settings'" title="Instellingen" v-show="!locked">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-sliders" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path fill-rule="evenodd" d="M11.5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.05 3a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0V3h9.05zM4.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM2.05 8a2.5 2.5 0 0 1 4.9 0H16v1H6.95a2.5 2.5 0 0 1-4.9 0H0V8h2.05zm9.45 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-2.45 1a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0v-1h9.05z"/>
+                                            </svg>
+                                        </button>
+                                        <button v-bind:class="'btn btn-sm btn-control border-top-0' + (routeRP.hasFocus ? ' active' : '')" v-on:click="toggleRouteFocus(routeRP)" title="Bewerk" v-if="!locked">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-pencil" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
+                                            </svg>
+                                        </button>
+                                        <div class="dropdown-menu">
+                                            <button class="dropdown-item" type="button" v-on:click="moveMapToRoute(routeRP)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-cursor" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M14.082 2.182a.5.5 0 0 1 .103.557L8.528 15.467a.5.5 0 0 1-.917-.007L5.57 10.694.803 8.652a.5.5 0 0 1-.006-.916l12.728-5.657a.5.5 0 0 1 .556.103zM2.25 8.184l3.897 1.67a.5.5 0 0 1 .262.263l1.67 3.897L12.743 3.52 2.25 8.184z"/>
+                                                </svg>
+                                                Ga naar
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="reverseRoute(routeRP)" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-arrow-left-right" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5zm14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5z"/>
+                                                </svg>
+                                                Omdraaien
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-bind:id="'route_' + routeRP.id + '_merge'" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-link" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M6.354 5.5H4a3 3 0 0 0 0 6h3a3 3 0 0 0 2.83-4H9q-.13 0-.25.031A2 2 0 0 1 7 10.5H4a2 2 0 1 1 0-4h1.535c.218-.376.495-.714.82-1z"/>
+                                                    <path d="M9 5.5a3 3 0 0 0-2.83 4h1.098A2 2 0 0 1 9 6.5h3a2 2 0 1 1 0 4h-1.535a4 4 0 0 1-.82 1H12a3 3 0 1 0 0-6z"/>
+                                                </svg>
+                                                Samenvoegen...
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="duplicateRoute(routeRP)" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-files" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M4 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H4z"/>
+                                                    <path d="M6 0h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2v-1a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1H4a2 2 0 0 1 2-2z"/>
+                                                </svg>
+                                                Dupliceer
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="initRouteIntermediates(routeRP)" v-if="!locked && !routeRP.hasInitializedIntermediates">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-sign-turn-slight-right" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="m8.335 6.982.8 1.386a.25.25 0 0 0 .451-.039l1.06-2.882a.25.25 0 0 0-.192-.333l-3.026-.523a.25.25 0 0 0-.26.371l.667 1.154-.621.373A2.5 2.5 0 0 0 6 8.632V11h1V8.632a1.5 1.5 0 0 1 .728-1.286l.607-.364Z"/>
+                                                    <path fill-rule="evenodd" d="M6.95.435c.58-.58 1.52-.58 2.1 0l6.515 6.516c.58.58.58 1.519 0 2.098L9.05 15.565c-.58.58-1.519.58-2.098 0L.435 9.05a1.482 1.482 0 0 1 0-2.098L6.95.435Zm1.4.7a.495.495 0 0 0-.7 0L1.134 7.65a.495.495 0 0 0 0 .7l6.516 6.516a.495.495 0 0 0 .7 0l6.516-6.516a.495.495 0 0 0 0-.7L8.35 1.134Z"/>
+                                                </svg>
+                                                Rou.Tech.
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="snapRouteToRoads(routeRP)" v-if="!locked" title="Legt de route tussen je klikpunten over de wegen en paden uit de kaart (PoC)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-signpost-split" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M7 7V1.414a1 1 0 0 1 2 0V2h5a1 1 0 0 1 .8.4l.975 1.3a.5.5 0 0 1 0 .6L14.8 5.6a1 1 0 0 1-.8.4H9v10H7v-5H2a1 1 0 0 1-.8-.4L.225 9.3a.5.5 0 0 1 0-.6L1.2 7.4A1 1 0 0 1 2 7zm1 3V8H2l-.75 1L2 10zm0-5h6l.75-1L14 3H8z"/>
+                                                </svg>
+                                                1. Route op wegen leggen
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="suggestCrossingsForRoute(routeRP)" v-if="!locked" title="Kruispunten (in Plattekaart: beslispunten) en zijwegen automatisch uit de kaart halen (PoC)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-magic" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M9.5 2.672a.5.5 0 1 0 1 0V.843a.5.5 0 0 0-1 0v1.829Zm4.5.035A.5.5 0 0 0 13.293 2L12 3.293a.5.5 0 1 0 .707.707L14 2.707ZM7.293 4A.5.5 0 1 0 8 3.293L6.707 2A.5.5 0 0 0 6 2.707L7.293 4Zm-.621 2.5a.5.5 0 1 0 0-1H4.843a.5.5 0 1 0 0 1h1.829Zm8.485 0a.5.5 0 1 0 0-1h-1.829a.5.5 0 0 0 0 1h1.829ZM13.293 10A.5.5 0 1 0 14 9.293L12.707 8a.5.5 0 1 0-.707.707L13.293 10ZM9.5 11.157a.5.5 0 0 0 1 0V9.328a.5.5 0 0 0-1 0v1.829Zm1.854-5.097a.5.5 0 0 0 0-.706l-.708-.708a.5.5 0 0 0-.707 0L8.646 5.94a.5.5 0 0 0 0 .707l.708.708a.5.5 0 0 0 .707 0l1.293-1.293Zm-3 3a.5.5 0 0 0 0-.706l-.708-.708a.5.5 0 0 0-.707 0L.646 13.94a.5.5 0 0 0 0 .707l.708.708a.5.5 0 0 0 .707 0L8.354 9.06Z"/>
+                                                </svg>
+                                                2. Kruispunten voorstellen
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="downloadRoute(routeRP)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-download" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                                    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                                                </svg>
+                                                Alleen deze route downloaden (GPX of KML)…
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="shareRoute(routeRP)">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-share-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5z"/>
+                                                </svg>
+                                                Link naar alleen deze route…
+                                            </button>
+                                            <button class="dropdown-item" type="button" v-on:click="deleteRoute(routeRP)" v-if="!locked">
+                                                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-trash-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                    <path fill-rule="evenodd" d="M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1H2.5zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zM8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5zm3 .5a.5.5 0 0 0-1 0v7a.5.5 0 0 0 1 0v-7z"/>
+                                                </svg>
+                                                Verwijder
+                                            </button>
+                                        </div>
+                                        <button class="btn btn-sm btn-control border-top-0" style="border-top-right-radius: 0;" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-haspopup="true" aria-expanded="false" title="Meer...">
+                                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-three-dots-vertical" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                                <path fill-rule="evenodd" d="M9.5 13a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>
+                                            </svg>
+                                            <span class="visually-hidden">Toggle Dropdown</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <route-settings-modal
+                                    v-bind:listen-id="'route_' + routeRP.id + '_settings'"
+                                    v-bind:route="findRoute(routeRP)"
+                            ></route-settings-modal>
+
+                            <route-merge-modal
+                                    v-bind:listen-id="'route_' + routeRP.id + '_merge'"
+                                    v-bind:route="findRoute(routeRP)"
+                            ></route-merge-modal>
+
+                            <div
+                                v-if="routeRP.hasFocus && !sorting.route"
+                                v-bind:style="{backgroundColor: '#ffffff', borderLeft: '2px solid', borderColor: routeRP.color}"
+                            >
+                                <div class="btn-group object-list-main-buttons dropdown position-static">
+                                    <button
+                                        v-bind:disabled="routeRP.editMode !== 'draw'"
+                                        v-bind:class="'btn btn-sm btn-control border-start-0' + (routeRP.drawMode === 'remove-coordinate' ? ' active' : '')"
+                                        v-on:click="toggleRouteDrawMode(routeRP, 'remove-coordinate')"
+                                        title="Wissen (alt)"
+                                        style="border-top-left-radius: 0; border-bottom-left-radius: 0;"
+                                    >
+                                        <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-dash-circle-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M4.5 7.5a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1z"/>
+                                        </svg>
+                                    </button>
+                                    <button
+                                        v-bind:disabled="routeRP.editMode !== 'draw'"
+                                        v-bind:class="'btn btn-sm btn-control' + (routeRP.drawMode === 'freehand' ? ' active' : '')"
+                                        v-on:click="toggleRouteDrawMode(routeRP, 'freehand')"
+                                        title="Vrije hand (shift)"
+                                    >
+                                        <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-hand-index" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M6.75 1a.75.75 0 0 1 .75.75V8a.5.5 0 0 0 1 0V5.467l.086-.004c.317-.012.637-.008.816.027.134.027.294.096.448.182.077.042.15.147.15.314V8a.5.5 0 1 0 1 0V6.435l.106-.01c.316-.024.584-.01.708.04.118.046.3.207.486.43.081.096.15.19.2.259V8.5a.5.5 0 0 0 1 0v-1h.342a1 1 0 0 1 .995 1.1l-.271 2.715a2.5 2.5 0 0 1-.317.991l-1.395 2.442a.5.5 0 0 1-.434.252H6.035a.5.5 0 0 1-.416-.223l-1.433-2.15a1.5 1.5 0 0 1-.243-.666l-.345-3.105a.5.5 0 0 1 .399-.546L5 8.11V9a.5.5 0 0 0 1 0V1.75A.75.75 0 0 1 6.75 1M8.5 4.466V1.75a1.75 1.75 0 1 0-3.5 0v5.34l-1.2.24a1.5 1.5 0 0 0-1.196 1.636l.345 3.106a2.5 2.5 0 0 0 .405 1.11l1.433 2.15A1.5 1.5 0 0 0 6.035 16h6.385a1.5 1.5 0 0 0 1.302-.756l1.395-2.441a3.5 3.5 0 0 0 .444-1.389l.271-2.715a2 2 0 0 0-1.99-2.199h-.581a5 5 0 0 0-.195-.248c-.191-.229-.51-.568-.88-.716-.364-.146-.846-.132-1.158-.108l-.132.012a1.26 1.26 0 0 0-.56-.642 2.6 2.6 0 0 0-.738-.288c-.31-.062-.739-.058-1.05-.046zm2.094 2.025"/>
+                                        </svg>
+                                    </button>
+                                    <button
+                                        v-bind:disabled="routeRP.editMode !== 'draw'"
+                                        v-bind:class="'btn btn-sm btn-control' + (routeRP.drawMode === 'cut' ? ' active' : '')"
+                                        v-on:click="toggleRouteDrawMode(routeRP, 'cut')"
+                                        title="Knippen"
+                                    >
+                                        <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-scissors" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0m7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="isInitialized() && routesProps.length === 0" class="mt-1 fst-italic text-muted small text-center">
+                            Je hebt nog geen routes
+                        </div>
+                    </div>
+
+
+                    <div v-if="isInitialized()" class="tab-pane" id="route-intermediates-panel" role="tabpanel" aria-labelledby="route-intermediates-tab">
+                        <route-intermediates-panel
+                                v-bind:user-interface="userInterfaceRetriever()"
+                        ></route-intermediates-panel>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div id="searchBarWrapper">
+            <search-bar
+                    v-bind:user-interface="userInterfaceRetriever()"
+                    listen-id="searchButton"
+            ></search-bar>
+        </div>
+    </div>
+
+    <div id="toasts"></div>
+
+    <div class="dropdown" id="cutoutDropdownMenu">
+        <button class="d-none" type="button" id="cutoutDropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+            Dropdown button
+        </button>
+        <div class="dropdown-menu">
+            <h6 class="dropdown-header">{{ cutout?.name }}</h6>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" v-on:click="settings(cutout)" v-if="!locked">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-sliders" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M11.5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.05 3a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0V3h9.05zM4.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM2.05 8a2.5 2.5 0 0 1 4.9 0H16v1H6.95a2.5 2.5 0 0 1-4.9 0H0V8h2.05zm9.45 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-2.45 1a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0v-1h9.05z"/>
+                </svg>
+                Instellingen
+            </button>
+            <button class="dropdown-item" v-on:click="print(cutout)">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-printer" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M11 2H5a1 1 0 0 0-1 1v2H3V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h-1V3a1 1 0 0 0-1-1zm3 4H2a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1v1H2a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1v-1h1a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/>
+                    <path fill-rule="evenodd" d="M11 9H5a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1zM5 8a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H5z"/>
+                    <path d="M3 7.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0z"/>
+                </svg>
+                Download
+            </button>
+            <button class="dropdown-item" type="button" v-on:click="duplicateCutout(cutout)" v-if="!locked">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-files" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M4 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H4z"/>
+                    <path d="M6 0h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2v-1a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1H4a2 2 0 0 1 2-2z"/>
+                </svg>
+                Dupliceer
+            </button>
+            <button class="dropdown-item" type="button" v-on:click="makeCutoutTemplate(cutout)" v-if="!locked">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-file-earmark-play" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M6 6.883v4.234a.5.5 0 0 0 .757.429l3.528-2.117a.5.5 0 0 0 0-.858L6.757 6.454a.5.5 0 0 0-.757.43z"/>
+                    <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
+                </svg>
+                Maak sjabloon
+            </button>
+            <button class="dropdown-item" type="button" v-on:click="shareCutout(cutout)">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-share-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5z"/>
+                </svg>
+                Deel
+            </button>
+            <button class="dropdown-item" type="button" v-on:click="downloadLegend(cutout)">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-card-list" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M14.5 3h-13a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5zm-13-1A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h13a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 2h-13z"/>
+                    <path fill-rule="evenodd" d="M5 8a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7A.5.5 0 0 1 5 8zm0-2.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm0 5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5z"/>
+                    <circle cx="3.5" cy="5.5" r=".5"/>
+                    <circle cx="3.5" cy="8" r=".5"/>
+                    <circle cx="3.5" cy="10.5" r=".5"/>
+                </svg>
+                Legenda
+            </button>
+            <button class="dropdown-item" type="button" v-on:click="deleteCutout(cutout)" v-if="!locked">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" class="align-baseline bi bi-trash-fill" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1H2.5zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zM8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5zm3 .5a.5.5 0 0 0-1 0v7a.5.5 0 0 0 1 0v-7z"/>
+                </svg>
+                Verwijder
+            </button>
+        </div>
+    </div>
+
+    <div id="mapLayerMenuWrapper">
+        <map-layer-menu v-bind:user-interface="userInterfaceRetriever()"></map-layer-menu>
+    </div>
+
+    <div class="dropdown" id="generalDropdownMenu">
+        <button class="d-none" type="button" id="generalDropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+            Dropdown button
+        </button>
+        <div class="dropdown-menu">
+            <button class="dropdown-item" v-on:click="addRoute()">
+                Nieuwe route hier beginnen
+            </button>
+        </div>
+    </div>
+
+    <div id="mainLoadingIndicator">
+        <div class="d-flex justify-content-center vh-100">
+            <div class="d-flex flex-column justify-content-center">
+                <div class="lds-dual-ring"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="generalSettingsModalWrapper">
+        <general-settings-modal
+                v-bind:user-interface="userInterfaceRetriever()"
+                listen-id="generalSettingsButton"
+        ></general-settings-modal>
+    </div>
+
+    <div
+            id="shareUrlModal"
+            class="modal"
+            tabindex="-1"
+            role="dialog"
+            data-bs-backdrop="false"
+            data-bs-keyboard="false"
+    >
+        <div class="modal-dialog" role="document">
+            <div class="modal-content pk-g-modal">
+                <div class="modal-header">
+                    <h5 class="modal-title">Delen</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Sluiten"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small">{{ whole ? 'Wie deze link opent, krijgt een eigen kopie van je hele werkruimte: routes, posten en kaarten.' : 'Wie deze link opent, krijgt een eigen kopie van dit onderdeel.' }}</p>
+                    <share-inline
+                            v-if="linkData"
+                            v-bind:user-interface="userInterfaceRetriever()"
+                            v-bind:link="linkData"
+                            v-bind:file="whole"
+                            label="Link om te delen"
+                    ></share-inline>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="pk-g-btn pk-g-btn-primary" data-bs-dismiss="modal">Klaar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div
+        id="downloadRoutesLocationsModal"
+        class="modal"
+        tabindex="-1"
+        role="dialog"
+        data-bs-backdrop="false"
+        data-bs-keyboard="false"
+    >
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Downloaden</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>
+                        Download de route(s)/punt(en) in één van de onderstaande formaten.
+                    </p>
+
+                    <div class="list-group">
+                        <button type="button" class="list-group-item list-group-item-action download-button" data-download-format="gpx">
+                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-download" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                            </svg>
+                            <span class="ps-1">GPX</span>
+                        </button>
+                        <button type="button" class="list-group-item list-group-item-action download-button" data-download-format="kml">
+                            <svg width="1em" height="1em" viewBox="0 0 16 16" class="bi bi-download" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                            </svg>
+                            <span class="ps-1">KML</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="uploadGpxModalWrapper">
+        <upload-gpx-modal
+                v-bind:user-interface="userInterfaceRetriever()"
+                listen-id="upload_gpx_button"
+        ></upload-gpx-modal>
+    </div>
+
+    <div
+            id="locationDescriptionModal"
+            class="modal"
+            tabindex="-1"
+            role="dialog"
+            data-bs-backdrop="false"
+            data-bs-keyboard="false"
+    >
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Beschrijving ({{ locationRP?.name }})</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div v-html="locationRP?.description_html"></div>
+                </div>
+                <div class="modal-footer" v-if="!locked">
+                    <button type="button" class="btn btn-primary" v-on:click="edit">Bewerken</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="aboutModal" class="modal" tabindex="-1" role="dialog" aria-labelledby="aboutModalTitle">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h1 class="h5 modal-title" id="aboutModalTitle">Over Scoutingroutehulp</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Sluiten"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- ADR-065: vervangt het grote informatievenster van Plattekaart. De vermelding en de licentie zijn verplicht (GPL-3). -->
+                    <p>Scoutingroutehulp helpt leiding bij het uitzetten van een route. Je tekent de route zelf; de app helpt met kruispunten, posten en routetechnieken.</p>
+                    <!-- Gebruiker 20 dec: bronvermelding en privacy achter een eigen knop. -->
+                    <div class="d-flex gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#aboutPrivacy" aria-expanded="false" aria-controls="aboutPrivacy">Privacy</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#aboutSources" aria-expanded="false" aria-controls="aboutSources">Bronverwijzing</button>
+                    </div>
+                    <div class="collapse" id="aboutPrivacy" data-bs-parent="#aboutModal .modal-body">
+                        <ul class="small ps-3">
+                            <li>Je werk staat in je eigen browser, of in een bestand dat je zelf opslaat. Er zijn geen cookies en geen accounts.</li>
+                            <li>Een korte link zet de werkruimte (de routes en coördinaten) bij Cloudflare, tot 1 jaar na het laatste gebruik. Een lange link of een bestand blijft bij jou.</li>
+                            <li>Kaarttegels komen van de kaartdienst die je kiest. Bij zoeken op een adres gaat de zoekvraag met het kaartgebied naar Nominatim (OpenStreetMap).</li>
+                        </ul>
+                    </div>
+                    <div class="collapse" id="aboutSources" data-bs-parent="#aboutModal .modal-body">
+                        <h2 class="h6">Gebaseerd op Plattekaart</h2>
+                        <p>
+                            Deze app is een aangepaste versie van <a href="https://plattekaart.nl" target="_blank" rel="noopener">Plattekaart.nl</a>
+                            (<a href="https://gitlab.com/marcovo/plattekaart" target="_blank" rel="noopener">broncode</a>).
+                            Plattekaart en deze versie zijn vrije software onder de
+                            <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU General Public License, versie 3</a>.
+                            Er is geen garantie.
+                        </p>
+                        <h2 class="h6">Kaarten</h2>
+                        <p>De bron van de kaart staat rechtsonder op de kaart, bijvoorbeeld &copy; OpenStreetMap-bijdragers of het Kadaster (PDOK).</p>
+                        <p class="small text-muted mb-0" id="release_version" data-version="2026.12.20-1609">Versie 2026.12.20-1609</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
+</body>
+</html>
